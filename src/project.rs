@@ -25,6 +25,24 @@ pub fn config_file(dir: &Path) -> Option<(&'static str, crate::compile::config::
     }
 }
 
+/// The migration `compile` writes so `supabase db reset` loads the schema on any Supabase CLI,
+/// whether or not its declarative-schema support works. Same SQL as `supabase/schemas/svetra.sql`.
+pub const BOOTSTRAP_MIGRATION: &str = "supabase/migrations/00000000000000_svetra.sql";
+
+/// Whether `compile` may write [`BOOTSTRAP_MIGRATION`]: only while it is the one migration in the
+/// project. Once any other migration exists, the schema has shipped through them, and a second
+/// copy of every table would make `supabase db reset` fail.
+fn bootstrap_allowed(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir.join("supabase/migrations")) else {
+        return true;
+    };
+    entries.filter_map(Result::ok).all(|e| {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        !name.ends_with(".sql") || BOOTSTRAP_MIGRATION.ends_with(name.as_ref())
+    })
+}
+
 /// What a `compile` run did, or with `check`, what it found out of date.
 #[derive(Debug, Default)]
 pub struct Compiled {
@@ -122,6 +140,18 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
     let (outputs, notes) =
         crate::compile::compile_with(&src, &name, &bodies).map_err(Failure::Invalid)?;
     out.notes = notes;
+    let mut outputs = outputs;
+    if bootstrap_allowed(dir)
+        && let Some(schema) = outputs
+            .iter()
+            .find(|o| o.path == "supabase/schemas/svetra.sql")
+    {
+        let contents = schema.contents.clone();
+        outputs.push(crate::compile::Output {
+            path: BOOTSTRAP_MIGRATION.into(),
+            contents,
+        });
+    }
     // Sign-in settings go into Supabase's own config file, which Svetra edits but doesn't own.
     let found = config_file(dir);
     let config = match (crate::compile::config::wanted(&doc), found) {
