@@ -3,3 +3,6 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/555aaditya/Svetra/security/advisories/new
     about: Report privately. Please don't open a public issue.
+  - name: Ask a question or show what you built
+    url: https://github.com/555aaditya/Svetra/discussions
+    about: Questions, ideas and apps you made with Svetra.
