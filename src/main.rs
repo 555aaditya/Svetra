@@ -248,7 +248,14 @@ fn compile(args: &[String]) -> ExitCode {
     if !run.notes.is_empty() {
         print!("{}", report::human(file, &run.notes));
     }
-    if run.no_config {
+    if run.no_config && !run.manual_settings.is_empty() {
+        println!(
+            "note: this project has supabase/config.jsonc (Supabase CLI 3.x), which svetra can't edit yet, so the settings below were NOT applied. Set them there by hand (the same keys as config.toml):"
+        );
+        for line in &run.manual_settings {
+            println!("  {line}");
+        }
+    } else if run.no_config {
         println!(
             "note: no {CONFIG}, so the sign-in settings and the webhook settings weren't applied. A webhook's Edge Function refuses its sender until `verify_jwt = false` is set for it. Run `supabase init`, then `svetra compile` again."
         );
