@@ -2,18 +2,13 @@
 
 ## 0.8.6 (2026-12-01)
 
-Works with Supabase CLI 3.4, which `brew install` now gives you, and can be listed in the MCP registry. If you have 3.4, upgrade to this one: with 0.8.5 the sign-in and webhook settings are silently not applied, and the docs' diff command doesn't work.
+The first run works on Supabase CLI 3.4, which `brew install` now gives you: `compile`, `supabase db reset`, `supabase test db` passes (it failed 389 of 390 checks before), `compile` edits `config.jsonc`, and Svetra can be listed in the MCP registry. If you have 3.4, upgrade to this one: with 0.8.5 the database has no tables after `db reset`, and the sign-in and webhook settings are silently not applied.
 
 - **Svetra can be listed in the official MCP registry.** `server.json` (name `io.github.555aaditya/svetra`, `npx svetra mcp` over stdio, valid against the registry's schema) and `mcpName` in the npm package, which the registry reads from the published package, so it could not be registered before this release. A test keeps the two and the crate's version in step; `docs/releasing.md` has the extra step.
 - **A guide for people trying Svetra, and an "I tried it" issue template.** `docs/try-it.md` is a one-page guide (what to run for an app you already have or a new idea, what to try, how to report), linked from `CONTRIBUTING.md`; reports use `.github/ISSUE_TEMPLATE/tried_it.md`.
 - **Supabase CLI 3.4: `compile` edits `config.jsonc`, and the docs name the right diff command.** CLI 3.4 and later write `supabase/config.jsonc` from `supabase init` and use it instead of `config.toml`. `compile` now edits the file the CLI uses (`config.jsonc` if there is one, else `config.toml`, and never both): the same sign-in keys and webhook `verify_jwt = false`, comments and every other key kept, a missing key or object added with the commas right, and `compile --check` names the file (`out of date: supabase/config.jsonc (...)`). The note for a project with neither file now names both, so running `supabase init` fixes it. A `config.jsonc` that isn't one JSON object stops `compile` with a message and writes nothing. `doctor` says that `config.jsonc` is in use and its settings were not read (reading it is the next step). The README and `docs/compiler.md` no longer say that plain `supabase db diff` turns `supabase/schemas` into migrations: on CLI 3.4 it ignores them, and `supabase db diff --use-migra -f <name>` (or copying `svetra.sql` into `supabase/migrations/`) is what works. Checked on Supabase CLI 3.4.0 with a database on PostgreSQL 17: a `config.jsonc` edited by `compile` starts, the settings apply, and the generated access tests pass (41 of 41 on the notes template). Fixes #155.
-## Unreleased
-
-First run on Supabase CLI 3.x, from a fresh-user test.
-
 - **`compile` writes the schema as a migration** (`supabase/migrations/00000000000000_svetra.sql`), so `supabase db reset` loads it on any Supabase CLI. On CLI 3.x `db diff` no longer reads `supabase/schemas`, and `db schema declarative sync` and `db diff --use-migra` both fail on the generated SQL. It is written only while it is the project's one migration, so it never collides with migrations you already shipped.
 - **Access tests no longer test a create that a unique column would refuse.** A one-field `unique` column on a `user` field (one profile per person) repeats on the candidate rows, so those checks are written as `skip` with the reason, not as a pass or a failure.
-- **`config.jsonc` is named, not mistaken for a missing `config.toml`.** Svetra can't edit Supabase CLI 3.x's `config.jsonc` yet, so `compile` lists each sign-in setting to set there by hand.
 - **The skill and README give the working sequence** (`compile`, `supabase db reset`, `supabase test db`) and say a role's scope must be a column on the row itself.
 
 ## 0.8.5 (2026-11-28)
