@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.6 (2026-12-01)
 
+Works with Supabase CLI 3.4, which `brew install` now gives you, and can be listed in the MCP registry. If you have 3.4, upgrade to this one: with 0.8.5 the sign-in and webhook settings are silently not applied, and the docs' diff command doesn't work.
+
+- **Svetra can be listed in the official MCP registry.** `server.json` (name `io.github.555aaditya/svetra`, `npx svetra mcp` over stdio, valid against the registry's schema) and `mcpName` in the npm package, which the registry reads from the published package, so it could not be registered before this release. A test keeps the two and the crate's version in step; `docs/releasing.md` has the extra step.
+- **A guide for people trying Svetra, and an "I tried it" issue template.** `docs/try-it.md` is a one-page guide (what to run for an app you already have or a new idea, what to try, how to report), linked from `CONTRIBUTING.md`; reports use `.github/ISSUE_TEMPLATE/tried_it.md`.
 - **Supabase CLI 3.4: `compile` edits `config.jsonc`, and the docs name the right diff command.** CLI 3.4 and later write `supabase/config.jsonc` from `supabase init` and use it instead of `config.toml`. `compile` now edits the file the CLI uses (`config.jsonc` if there is one, else `config.toml`, and never both): the same sign-in keys and webhook `verify_jwt = false`, comments and every other key kept, a missing key or object added with the commas right, and `compile --check` names the file (`out of date: supabase/config.jsonc (...)`). The note for a project with neither file now names both, so running `supabase init` fixes it. A `config.jsonc` that isn't one JSON object stops `compile` with a message and writes nothing. `doctor` says that `config.jsonc` is in use and its settings were not read (reading it is the next step). The README and `docs/compiler.md` no longer say that plain `supabase db diff` turns `supabase/schemas` into migrations: on CLI 3.4 it ignores them, and `supabase db diff --use-migra -f <name>` (or copying `svetra.sql` into `supabase/migrations/`) is what works. Checked on Supabase CLI 3.4.0 with a database on PostgreSQL 17: a `config.jsonc` edited by `compile` starts, the settings apply, and the generated access tests pass (41 of 41 on the notes template). Fixes #155.
 
 ## 0.8.5 (2026-11-28)
