@@ -20,9 +20,9 @@ svetra compile [FILE] [--check]
 
 | File | Contents | Consumed by |
 |---|---|---|
-| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys, indexes, row-level security and policies | Supabase's [declarative schemas](https://supabase.com/docs/guides/local-development/declarative-database-schemas): `supabase db diff` turns it into migrations |
+| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys, indexes, row-level security and policies | Supabase's [declarative schemas](https://supabase.com/docs/guides/local-development/declarative-database-schemas): `supabase db diff -f <name>` turns it into migrations; on Supabase CLI 3.4 and later add `--use-migra`, because the plain command no longer reads `supabase/schemas` |
 | `src/svetra.gen.ts` | TypeScript types and Zod validators, one per entity | The React app |
-| `supabase/config.toml` | Only the sign-in settings Svetra owns, edited in place (see [Sign-in settings](#sign-in-settings)). Only with an `auth` section | `supabase start` locally. `supabase config push` sends them to a hosted project, and `supabase config diff` previews that |
+| `supabase/config.toml`, or `supabase/config.jsonc` | Only the sign-in settings Svetra owns, edited in place (see [Sign-in settings](#sign-in-settings)). Only with an `auth` section | `supabase start` locally. `supabase config push` sends them to a hosted project, and `supabase config diff` previews that |
 | `supabase/holes/<name>.sql` | A stub body for each hole, created only if the file doesn't exist. **Never overwritten:** it's yours | You or your agent write the body |
 | `supabase/tests/svetra.test.sql` | Access tests: every person × action × row, checked as real users (see [Access tests](#access-tests)) | `supabase test db`, which runs it with [pgTAP](https://pgtap.org) |
 
@@ -211,6 +211,8 @@ export type Account = z.infer<typeof Account>;
 
 `supabase/config.toml` belongs to the Supabase CLI and to you, so Svetra never writes the whole file. With an `auth` section, it sets only the keys below, in place, and keeps every other line and comment as it was.
 
+**Which file.** Supabase CLI 3.4 and later write `supabase/config.jsonc` (JSON with comments) from `supabase init`, and use it instead of `config.toml` when both exist (the CLI prints "Ignoring supabase/config.toml because supabase/config.jsonc takes precedence"). Svetra edits the file the CLI uses: `config.jsonc` if there is one, otherwise `config.toml`, and never touches the other. The keys and values are the same; in `config.jsonc`, `auth.email` is the `"email"` object inside `"auth"`, and a missing key or object is added after the last member of its object, with the commas kept right. A `config.jsonc` Svetra can't read (it must be one JSON object; comments are fine) stops `compile` with a message, and nothing is written. Checked on Supabase CLI 3.4.0: it starts with the edited file.
+
 | Key | Value |
 |---|---|
 | `[auth] enable_signup` | `true` for `signup: open`, `false` for `invite_only` |
@@ -225,9 +227,9 @@ export type Account = z.infer<typeof Account>;
 | `[auth.external.<provider>] client_id`, `secret` | `"env(SUPABASE_AUTH_EXTERNAL_<PROVIDER>_CLIENT_ID)"` and `"env(SUPABASE_AUTH_EXTERNAL_<PROVIDER>_SECRET)"`, so credentials never live in the file |
 
 - **A missing key** is added at the end of its table. **A missing table** is added at the end of the file.
-- **No `config.toml`:** nothing is written, and `compile` says to run `supabase init` first. The other outputs are written as usual.
-- **No `auth` section:** `config.toml` isn't touched.
-- **`--check`** lists every owned key whose value differs, for example `out of date: supabase/config.toml (auth.minimum_password_length is 6, svetra.yaml says 10)`.
+- **Neither file exists:** nothing is written, and `compile` says to run `supabase init` first. The other outputs are written as usual.
+- **No `auth` section:** the config file isn't touched.
+- **`--check`** lists every owned key whose value differs, for example `out of date: supabase/config.toml (auth.minimum_password_length is 6, svetra.yaml says 10)`, or `supabase/config.jsonc (...)` for a `config.jsonc` project.
 - **The header comment isn't added** to this file, because Svetra doesn't own it.
 
 ### Second factors in SQL
@@ -540,5 +542,5 @@ For the bookings app (two entities, two roles), people are `anon`, `alice`, `bob
 
 - Other hole kinds (scheduled jobs, triggers, webhooks) and holes that call external services: planned for M4b, as Supabase Edge Functions.
 - Configurable output paths.
-- Migrations: Supabase generates them from the declarative schema with `supabase db diff`.
+- Migrations: Supabase generates them from the declarative schema with `supabase db diff -f <name>`; on CLI 3.4 and later that needs `--use-migra`, or copy `supabase/schemas/svetra.sql` into `supabase/migrations/`.
 - Foreign-key options other than `on_delete` (`on update`, deferrable keys), and `on_delete` on a `user` field.
