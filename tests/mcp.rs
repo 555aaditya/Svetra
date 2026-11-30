@@ -123,7 +123,8 @@ fn tools_validate_compile_and_explain() {
         json!([
             "supabase/schemas/svetra.sql",
             "src/svetra.gen.ts",
-            "supabase/tests/svetra.test.sql"
+            "supabase/tests/svetra.test.sql",
+            "supabase/migrations/00000000000000_svetra.sql"
         ])
     );
     assert_eq!(v["no_config"], true);
