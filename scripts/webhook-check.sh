@@ -9,17 +9,27 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 bin="$(cd "$root" && realpath "${SVETRA_BIN:-target/debug/svetra}")"
-supabase="${SUPABASE_CLI:-npx -y supabase@3.1.0}"
+supabase="${SUPABASE_CLI:-npx -y supabase@3.1.0}"  # CI also runs 3.4.0
 work="$(mktemp -d)"
 project="$work/project"
 db="supabase_db_svetra_hooks"
-api="http://127.0.0.1:54321"
+api="http://127.0.0.1:$((54321 + ${SUPABASE_PORT_OFFSET:-0}))"
 hmac_secret="whsec-for-the-test"
 form_token="form-token-for-the-test"
 
 mkdir -p "$project" && cd "$project"
 $supabase init --with-vscode-settings=false --with-intellij-settings=false >/dev/null
-sed -i.bak 's/^project_id = .*/project_id = "svetra_hooks"/' supabase/config.toml && rm supabase/config.toml.bak
+# Supabase CLI 3.4 and later write supabase/config.jsonc, older ones config.toml. Name the project,
+# and optionally move the ports (SUPABASE_PORT_OFFSET) so this can run beside another local stack.
+cfg="$(for f in supabase/config.jsonc supabase/config.toml; do [ -f "$f" ] && echo "$f" && break; done || true)"
+case "$cfg" in
+  *.jsonc) sed -i.bak 's/"project_id": *"[^"]*"/"project_id": "svetra_hooks"/' "$cfg" ;;
+  *)       sed -i.bak 's/^project_id = .*/project_id = "svetra_hooks"/' "$cfg" ;;
+esac
+rm "$cfg.bak"
+if [ -n "${SUPABASE_PORT_OFFSET:-}" ]; then
+  perl -pi -e 'if (/port/) { s/(\b543\d\d\b)/$1+$ENV{SUPABASE_PORT_OFFSET}/e }' "$cfg"
+fi
 trap 'cd "$project" && $supabase stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 # The design, its hole bodies and the generated files, exactly as a user's folder would have them.
@@ -30,7 +40,7 @@ cp "$root/tests/fixtures/holes/webhooks/"*.sql supabase/holes/
 cp supabase/schemas/svetra.sql supabase/migrations/20260101000000_svetra.sql
 # The secrets, as `supabase secrets set` would hold them on a hosted project.
 printf 'PAYMENTS_WEBHOOK_SECRET=%s\nFORM_TOKEN=%s\n' "$hmac_secret" "$form_token" > supabase/functions/.env
-grep -q 'functions.payment_received' supabase/config.toml || { echo "compile didn't write verify_jwt for payment_received"; exit 1; }
+grep -q 'payment_received' supabase/config.* || { echo "compile didn't write verify_jwt for payment_received"; exit 1; }
 
 $supabase start -x studio,logflare,vector,mailpit,imgproxy,storage-api,realtime,supavisor,postgres-meta,gotrue >/dev/null
 
