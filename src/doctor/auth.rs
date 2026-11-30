@@ -232,6 +232,15 @@ pub fn check(dir: &Path) -> Auth {
     } else {
         auth.admin_reminder = true;
     }
+    // Supabase CLI 3.4 and later use config.jsonc and ignore config.toml. Doctor's reader is
+    // for TOML only, so say so rather than judge the settings from a file the CLI doesn't use.
+    if dir.join(project::CONFIG_JSONC).is_file() {
+        auth.not_checked = Some(format!(
+            "{} is the config in use (Supabase CLI 3.4 and later), and doctor reads only config.toml, so its sign-in settings were not read. `svetra compile --check` compares the keys Svetra owns.",
+            project::CONFIG_JSONC
+        ));
+        return auth;
+    }
     let config_path = dir.join(project::CONFIG);
     let config = match std::fs::read_to_string(&config_path) {
         Ok(src) => match parse(&src) {

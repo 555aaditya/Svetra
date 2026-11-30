@@ -266,6 +266,28 @@ fn a_config_doctor_does_not_understand_is_a_note_and_never_a_failure() {
 }
 
 #[test]
+fn a_config_jsonc_is_named_as_not_read_and_a_config_toml_beside_it_is_not_judged() {
+    let p = Project::new("jsonc");
+    p.write(
+        "supabase/config.jsonc",
+        "{ \"auth\": { \"minimum_password_length\": 6 } }\n",
+    );
+    p.write(
+        "supabase/config.toml",
+        "[auth]\nminimum_password_length = 6\n",
+    );
+    let (code, v) = p.json();
+    assert_eq!(code, 0);
+    assert_eq!(
+        auth(&v),
+        [],
+        "the CLI ignores config.toml, so doctor must not report from it"
+    );
+    let why = auth_not_checked(&v).expect("listed under Not checked");
+    assert!(why.contains("config.jsonc is the config in use"), "{why}");
+}
+
+#[test]
 fn no_config_and_no_auth_section_is_not_checked_and_says_to_run_supabase_init() {
     let p = Project::new("none");
     p.write("src/main.ts", "console.log(1)\n");
