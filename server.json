@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.555aaditya/svetra",
+  "title": "Svetra",
+  "description": "Design an app's data and access rules, validate them, and explain who can see what.",
+  "repository": {
+    "url": "https://github.com/555aaditya/Svetra",
+    "source": "github"
+  },
+  "version": "0.8.5",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "svetra",
+      "version": "0.8.5",
+      "runtimeHint": "npx",
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
