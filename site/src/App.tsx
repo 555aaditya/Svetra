@@ -43,7 +43,7 @@ function Nav() {
           <a className="hover:text-text-primary" href="#agent">In your agent</a>
           <a className="hover:text-text-primary" href="#tests">Access tests</a>
           <a className="hover:text-text-primary" href="#install">Install</a>
-          <a className="hover:text-text-primary" href={`${GITHUB}/tree/main/docs`}>Docs</a>
+          <a className="hover:text-text-primary" href="/Svetra/docs/">Docs</a>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
@@ -198,7 +198,7 @@ export function App() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-10 text-caption-1-medium text-text-tertiary sm:px-6">
           <span className="text-text-secondary">Svetra</span>
           <span>MIT licence</span>
-          <a className="hover:text-text-primary" href={`${GITHUB}/tree/main/docs`}>Docs</a>
+          <a className="hover:text-text-primary" href="/Svetra/docs/">Docs</a>
           <a className="hover:text-text-primary" href="https://www.npmjs.com/package/svetra">npm</a>
           <a className="hover:text-text-primary" href="https://crates.io/crates/svetra">crates.io</a>
           <a className="hover:text-text-primary" href="https://x.com/555aaditya">Built in public by @555aaditya</a>
