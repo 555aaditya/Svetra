@@ -4,6 +4,7 @@ pub mod access_tests;
 pub mod config;
 pub mod edge;
 pub mod expr;
+pub mod jsonc;
 pub mod names;
 pub mod sql;
 pub mod ts;
