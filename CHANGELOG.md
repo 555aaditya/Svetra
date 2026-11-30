@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Supabase CLI 3.4: `compile` edits `config.jsonc`, and the docs name the right diff command.** CLI 3.4 and later write `supabase/config.jsonc` from `supabase init` and use it instead of `config.toml`. `compile` now edits the file the CLI uses (`config.jsonc` if there is one, else `config.toml`, and never both): the same sign-in keys and webhook `verify_jwt = false`, comments and every other key kept, a missing key or object added with the commas right, and `compile --check` names the file (`out of date: supabase/config.jsonc (...)`). The note for a project with neither file now names both, so running `supabase init` fixes it. A `config.jsonc` that isn't one JSON object stops `compile` with a message and writes nothing. `doctor` says that `config.jsonc` is in use and its settings were not read (reading it is the next step). The README and `docs/compiler.md` no longer say that plain `supabase db diff` turns `supabase/schemas` into migrations: on CLI 3.4 it ignores them, and `supabase db diff --use-migra -f <name>` (or copying `svetra.sql` into `supabase/migrations/`) is what works. Checked on Supabase CLI 3.4.0 with a database on PostgreSQL 17: a `config.jsonc` edited by `compile` starts, the settings apply, and the generated access tests pass (41 of 41 on the notes template). Fixes #155.
+
 ## 0.8.5 (2026-11-28)
 
 Hole middleware and webhooks: a hole can refuse bad input apart from who may call it (`require`), make a repeated call do its work once (`idempotent`), and be called by another service through a generated Edge Function that checks the sender's signature (`kind: webhook`).

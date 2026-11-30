@@ -142,7 +142,7 @@ svetra compile svetra.yaml --check  # writes nothing; fails if they are stale or
 
 | File | What's in it |
 |---|---|
-| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys and indexes; row-level security on every table; one policy per action. Supabase's `supabase db diff` turns it into migrations |
+| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys and indexes; row-level security on every table; one policy per action. `supabase db diff -f <name>` turns it into migrations (on Supabase CLI 3.4 and later: `supabase db diff --use-migra -f <name>`) |
 | `src/svetra.gen.ts` | One Zod validator and TypeScript type per entity. Money stays exact: it's a string, never a float |
 | `supabase/tests/svetra.test.sql` | Access tests for `supabase test db`: every person × action × row, run as real signed-in and logged-out users, never the service key. Every failure is reported, and nothing persists |
 
@@ -158,7 +158,7 @@ Roles work too: declare `admin`, or `staff` scoped to one location, and use `has
 
 **Custom code, fenced in.** Logic that a rule can't express, like moving money between accounts, goes in a *hole*: a Postgres function whose body your agent writes in `supabase/holes/transfer.sql`. Svetra writes everything around it. The function runs with access to only the tables the hole declares, and a `when` condition such as `source.owner == auth.user` refuses anyone else before the body runs. The access tests prove both, and `src/svetra.gen.ts` gets a typed `transfer(client, input)`.
 
-**Sign-in settings, safe by default.** Add `auth: { sign_in: [email, google] }` and `compile` sets Supabase's `supabase/config.toml`: 10-character passwords, confirmed emails, OAuth secrets kept in environment variables, and nothing else in the file touched. Mark a role `mfa: true` and it only counts once the person has verified an authenticator app.
+**Sign-in settings, safe by default.** Add `auth: { sign_in: [email, google] }` and `compile` sets Supabase's `supabase/config.toml` (or `config.jsonc`, which Supabase CLI 3.4 and later write): 10-character passwords, confirmed emails, OAuth secrets kept in environment variables, and nothing else in the file touched. Mark a role `mfa: true` and it only counts once the person has verified an authenticator app.
 
 It validates first and writes nothing if there are errors. The output is byte-identical for the same input. Every PR applies the generated SQL to a real PostgreSQL 16 and checks that each constraint and policy behaves as declared: who can see which rows, and what gets rejected. The full output is specified in [`docs/compiler.md`](docs/compiler.md).
 
@@ -189,7 +189,7 @@ The full format is specified in [`docs/format.md`](docs/format.md).
 | Understand | `svetra explain` (your app in plain English), `svetra graph` (a diagram), `svetra context` (compact context for agents) | **Done** |
 | Roles and teams | `roles:` (global like `admin`, or scoped like `staff` at one location) and `has_role()` in rules, compiled to a private grants table and a locked-down check function | **Done** |
 | Access tests | Generated pgTAP tests: every person × action × row, as real users, with every failure reported | **Done** |
-| Sign-in settings | `auth:` (methods, signup, email confirmation, password rules) compiled into `supabase/config.toml`, and `mfa: true` roles that need a second factor | **Done** |
+| Sign-in settings | `auth:` (methods, signup, email confirmation, password rules) compiled into `supabase/config.toml` or `config.jsonc`, and `mfa: true` roles that need a second factor | **Done** |
 | Agents | The Svetra skill for Claude Code, `svetra init`, an MCP server for any agent, and holes: custom code as guarded Postgres functions | **Done** |
 | See who can see what | `svetra view`: one page with a table of every person × thing × action, in words, and a diagram ([spec](docs/view.md)) | **Done** |
 | Automations | Scheduled jobs, triggers when data changes, and incoming webhooks (a generated Edge Function checks the sender's signature, then runs the hole) ([spec](docs/automations.md)) | **Done** |
