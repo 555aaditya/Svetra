@@ -217,7 +217,7 @@ fn view(
 }
 
 fn compile(args: &[String]) -> ExitCode {
-    use svetra::project::{CONFIG, Failure};
+    use svetra::project::Failure;
     let (file, check) = match file_and_flag("compile", args, "--check") {
         Ok(v) => v,
         Err(e) => return usage(&e),
@@ -250,7 +250,7 @@ fn compile(args: &[String]) -> ExitCode {
     }
     if run.no_config {
         println!(
-            "note: no {CONFIG}, so the sign-in settings and the webhook settings weren't applied. A webhook's Edge Function refuses its sender until `verify_jwt = false` is set for it. Run `supabase init`, then `svetra compile` again."
+            "note: no supabase/config.toml or supabase/config.jsonc, so the sign-in settings and the webhook settings weren't applied. A webhook's Edge Function refuses its sender until `verify_jwt = false` is set for it. Run `supabase init`, then `svetra compile` again."
         );
     }
     if check {
@@ -270,7 +270,7 @@ fn compile(args: &[String]) -> ExitCode {
         println!("wrote {w}");
     }
     if run.config_updated {
-        println!("updated the settings in {CONFIG}");
+        println!("updated the settings in {}", run.config_file);
     }
     ExitCode::SUCCESS
 }
