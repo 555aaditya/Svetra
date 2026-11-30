@@ -1461,6 +1461,10 @@ pub fn analyse(doc: &Document) -> Analysis {
                         (None, false) => String::new(),
                     };
                     checks.push(match ok {
+                    Some(_) if matches!(tag, Some(("create", k, _)) if insert_collides(&world, ei, k)) => format!(
+                        "select skip({}, 1);",
+                        lit(&format!("{} {what}: a column that must be unique already has this value on another row, so a refusal here could be the constraint and not the rules", p.name))
+                    ),
                     Some(_) if blocker.is_some() => {
                         let (by, r) = blocker.expect("checked");
                         format!(
@@ -2611,6 +2615,23 @@ fn delete(world: &World, ei: usize, k: usize) -> String {
         table(&world.entities[ei].name),
         key(world, ei, k)
     )
+}
+
+/// Whether the row `insert` builds for `k` repeats a value that a one-field unique column already
+/// holds on another test row. Such an insert fails on the constraint whatever the rules say, so
+/// "allowed" would always fail and "denied" would pass for the wrong reason.
+fn insert_collides(world: &World, ei: usize, k: usize) -> bool {
+    let e = world.entities[ei];
+    e.fields.iter().filter(|f| !f.primary).any(|f| {
+        let alone = f.unique
+            || e.unique
+                .iter()
+                .any(|u| u.fields.len() == 1 && u.fields[0].name == f.name);
+        alone
+            && (0..4)
+                .filter(|&j| j != k)
+                .any(|j| world.value(ei, f, j).0 == world.value(ei, f, k).0)
+    })
 }
 
 fn insert(world: &World, ei: usize, k: usize) -> String {
