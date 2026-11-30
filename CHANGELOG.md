@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+First run on Supabase CLI 3.x, from a fresh-user test.
+
+- **`compile` writes the schema as a migration** (`supabase/migrations/00000000000000_svetra.sql`), so `supabase db reset` loads it on any Supabase CLI. On CLI 3.x `db diff` no longer reads `supabase/schemas`, and `db schema declarative sync` and `db diff --use-migra` both fail on the generated SQL. It is written only while it is the project's one migration, so it never collides with migrations you already shipped.
+- **Access tests no longer test a create that a unique column would refuse.** A one-field `unique` column on a `user` field (one profile per person) repeats on the candidate rows, so those checks are written as `skip` with the reason, not as a pass or a failure.
+- **`config.jsonc` is named, not mistaken for a missing `config.toml`.** Svetra can't edit Supabase CLI 3.x's `config.jsonc` yet, so `compile` lists each sign-in setting to set there by hand.
+- **The skill and README give the working sequence** (`compile`, `supabase db reset`, `supabase test db`) and say a role's scope must be a column on the row itself.
+
 ## 0.8.5 (2026-11-28)
 
 Hole middleware and webhooks: a hole can refuse bad input apart from who may call it (`require`), make a repeated call do its work once (`idempotent`), and be called by another service through a generated Edge Function that checks the sender's signature (`kind: webhook`).
