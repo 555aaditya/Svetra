@@ -97,6 +97,7 @@ Or with Rust 1.88+: `cargo install svetra`. Windows builds are also on the [rele
 svetra init                      # skill, MCP server and a starter svetra.yaml, for Claude Code
 svetra validate svetra.yaml      # every problem at once, with a fix for each
 svetra compile svetra.yaml       # SQL, TypeScript and Zod, and the access tests
+supabase start && supabase db reset   # a local database with the schema loaded
 supabase test db                 # the tests, run on your database as real users
 ```
 
@@ -142,7 +143,8 @@ svetra compile svetra.yaml --check  # writes nothing; fails if they are stale or
 
 | File | What's in it |
 |---|---|
-| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys and indexes; row-level security on every table; one policy per action. Supabase's `supabase db diff` turns it into migrations |
+| `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys and indexes; row-level security on every table; one policy per action. Declarative form, for `supabase db diff` on CLIs that read it |
+| `supabase/migrations/00000000000000_svetra.sql` | The same SQL as a migration, so `supabase db reset` loads it on any Supabase CLI. Written only while it is the project's one migration: once you add another migration, `compile` leaves it alone |
 | `src/svetra.gen.ts` | One Zod validator and TypeScript type per entity. Money stays exact: it's a string, never a float |
 | `supabase/tests/svetra.test.sql` | Access tests for `supabase test db`: every person × action × row, run as real signed-in and logged-out users, never the service key. Every failure is reported, and nothing persists |
 

@@ -21,6 +21,7 @@ svetra compile [FILE] [--check]
 | File | Contents | Consumed by |
 |---|---|---|
 | `supabase/schemas/svetra.sql` | Tables, constraints, foreign keys, indexes, row-level security and policies | Supabase's [declarative schemas](https://supabase.com/docs/guides/local-development/declarative-database-schemas): `supabase db diff` turns it into migrations |
+| `supabase/migrations/00000000000000_svetra.sql` | The same SQL as `supabase/schemas/svetra.sql`, as a migration. Written only while no other migration exists in `supabase/migrations`; once one does, the schema has shipped through migrations, and Svetra stops writing this file so `supabase db reset` never creates a table twice | `supabase db reset` loads it on any Supabase CLI, including 3.x, where `db diff` no longer reads `supabase/schemas` |
 | `src/svetra.gen.ts` | TypeScript types and Zod validators, one per entity | The React app |
 | `supabase/config.toml` | Only the sign-in settings Svetra owns, edited in place (see [Sign-in settings](#sign-in-settings)). Only with an `auth` section | `supabase start` locally. `supabase config push` sends them to a hosted project, and `supabase config diff` previews that |
 | `supabase/holes/<name>.sql` | A stub body for each hole, created only if the file doesn't exist. **Never overwritten:** it's yours | You or your agent write the body |
@@ -226,6 +227,7 @@ export type Account = z.infer<typeof Account>;
 
 - **A missing key** is added at the end of its table. **A missing table** is added at the end of the file.
 - **No `config.toml`:** nothing is written, and `compile` says to run `supabase init` first. The other outputs are written as usual.
+- **`config.jsonc` instead (Supabase CLI 3.x):** Svetra can't edit that format yet. Nothing is written, and `compile` lists each key and value to set there by hand.
 - **No `auth` section:** `config.toml` isn't touched.
 - **`--check`** lists every owned key whose value differs, for example `out of date: supabase/config.toml (auth.minimum_password_length is 6, svetra.yaml says 10)`.
 - **The header comment isn't added** to this file, because Svetra doesn't own it.
@@ -487,6 +489,7 @@ Each entity that the API can reach gets two stored rows, `a` and `b`, plus two c
 
 - **`a` and `b` differ in every field,** so a rule that compares a field sees both outcomes. `c` and `d` keep the owners and links of `a` and `b`, and differ from them elsewhere, so creating one doesn't collide with a `unique` rule:
   - `user` fields: alice on `a` and `c`, bob on `b` and `d`
+  - **A one-field `unique` column on a `user` field** (one profile per person) repeats on `c` and `d`, so the insert would fail on the constraint whatever the rules say. Those create checks are written as `skip` with the reason, never as a pass.
   - `ref` fields: the first ref to each entity points at the target's `a` row on `a` and `c`, and its `b` row on `b` and `d`. A second ref to the same entity points at the other row, so `source != destination` holds
   - enums: the values in turn, `a` getting the first, `b` the second, `c` the third and `d` the fourth, wrapping around when there are fewer
   - `bool`: `true` on `a` and `c`, `false` on `b` and `d`
@@ -540,5 +543,5 @@ For the bookings app (two entities, two roles), people are `anon`, `alice`, `bob
 
 - Other hole kinds (scheduled jobs, triggers, webhooks) and holes that call external services: planned for M4b, as Supabase Edge Functions.
 - Configurable output paths.
-- Migrations: Supabase generates them from the declarative schema with `supabase db diff`.
+- Incremental migrations: after the first migration exists, changes to a shipped schema go through `svetra plan` and Supabase's own migration tools (`supabase db diff` on CLIs that read `supabase/schemas`). Svetra writes only the first one.
 - Foreign-key options other than `on_delete` (`on update`, deferrable keys), and `on_delete` on a `user` field.
