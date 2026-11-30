@@ -8,6 +8,23 @@ use std::path::Path;
 /// Supabase's own config file, where `compile` sets only the sign-in keys it owns.
 pub const CONFIG: &str = "supabase/config.toml";
 
+/// The config file Supabase CLI 3.4 and later write. When both exist the CLI uses this one and
+/// ignores `config.toml`.
+pub const CONFIG_JSONC: &str = "supabase/config.jsonc";
+
+/// The config file in use under `dir`, with its format: `config.jsonc` when there is one (the
+/// CLI prefers it), else `config.toml`. `None` when neither exists.
+pub fn config_file(dir: &Path) -> Option<(&'static str, crate::compile::config::Format)> {
+    use crate::compile::config::Format;
+    if dir.join(CONFIG_JSONC).is_file() {
+        Some((CONFIG_JSONC, Format::Jsonc))
+    } else if dir.join(CONFIG).is_file() {
+        Some((CONFIG, Format::Toml))
+    } else {
+        None
+    }
+}
+
 /// What a `compile` run did, or with `check`, what it found out of date.
 #[derive(Debug, Default)]
 pub struct Compiled {
@@ -15,13 +32,17 @@ pub struct Compiled {
     pub stubs: Vec<String>,
     /// Generated files written.
     pub written: Vec<String>,
-    /// The sign-in settings in `supabase/config.toml` were changed.
+    /// The sign-in settings in the config file were changed.
     pub config_updated: bool,
-    /// The file has an `auth` section, but there's no `supabase/config.toml` to apply it to.
+    /// The file has an `auth` section, but there's no `supabase/config.toml` or `config.jsonc`
+    /// to apply it to.
     pub no_config: bool,
+    /// The config file that was read, and written when `config_updated`: `supabase/config.toml`
+    /// or `supabase/config.jsonc`. Empty when there is none.
+    pub config_file: String,
     /// Warnings and info from validation.
     pub notes: Vec<Diagnostic>,
-    /// With `check`: each out-of-date file, or `supabase/config.toml (<key> is …)`.
+    /// With `check`: each out-of-date file, or `<config file> (<key> is …)`.
     pub stale: Vec<String>,
 }
 
@@ -101,18 +122,25 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
     let (outputs, notes) =
         crate::compile::compile_with(&src, &name, &bodies).map_err(Failure::Invalid)?;
     out.notes = notes;
-    // Sign-in settings go into Supabase's own config.toml, which Svetra edits but doesn't own.
-    let config_path = dir.join(CONFIG);
-    let config = match (
-        crate::compile::config::wanted(&doc),
-        std::fs::read_to_string(&config_path),
-    ) {
+    // Sign-in settings go into Supabase's own config file, which Svetra edits but doesn't own.
+    let found = config_file(dir);
+    let config = match (crate::compile::config::wanted(&doc), found) {
         (false, _) => None,
-        (true, Ok(existing)) => {
-            let settings = crate::compile::config::settings(&doc, &existing);
-            Some((existing, settings))
+        (true, Some((name, format))) => {
+            let existing = std::fs::read_to_string(dir.join(name))
+                .map_err(|e| Failure::Read(format!("cannot read {name}: {e}")))?;
+            if format == crate::compile::config::Format::Jsonc
+                && !crate::compile::jsonc::readable(&existing)
+            {
+                return Err(Failure::Read(format!(
+                    "cannot read {name}: it is not a JSON object (comments are fine). Fix it, then run `svetra compile` again."
+                )));
+            }
+            out.config_file = name.to_string();
+            let settings = crate::compile::config::settings_in(format, &doc, &existing);
+            Some((name, format, existing, settings))
         }
-        (true, Err(_)) => {
+        (true, None) => {
             out.no_config = true;
             None
         }
@@ -126,9 +154,9 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
             })
             .map(|o| o.path.clone())
             .collect();
-        if let Some((existing, settings)) = &config {
-            for d in crate::compile::config::differences(existing, settings) {
-                out.stale.push(format!("{CONFIG} ({d})"));
+        if let Some((name, format, existing, settings)) = &config {
+            for d in crate::compile::config::differences_in(*format, existing, settings) {
+                out.stale.push(format!("{name} ({d})"));
             }
         }
         return Ok(out);
@@ -138,11 +166,12 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
             .map_err(|e| Failure::Write(format!("cannot write {}: {e}", o.path)))?;
         out.written.push(o.path.clone());
     }
-    if let Some((existing, settings)) = config {
-        let updated = crate::compile::config::apply(&existing, &settings);
+    if let Some((name, format, existing, settings)) = config {
+        let updated = crate::compile::config::apply_in(format, &existing, &settings)
+            .ok_or_else(|| Failure::Write(format!("cannot update {name}")))?;
         if updated != existing {
-            write_atomic(&config_path, &updated)
-                .map_err(|e| Failure::Write(format!("cannot write {CONFIG}: {e}")))?;
+            write_atomic(&dir.join(name), &updated)
+                .map_err(|e| Failure::Write(format!("cannot write {name}: {e}")))?;
             out.config_updated = true;
         }
     }
