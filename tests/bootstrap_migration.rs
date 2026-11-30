@@ -103,7 +103,7 @@ fn a_unique_owner_skips_the_create_checks_it_would_fail_for_the_wrong_reason() {
 }
 
 #[test]
-fn config_jsonc_gets_the_settings_to_set_by_hand() {
+fn config_jsonc_gets_the_settings_applied_alongside_the_migration() {
     let dir = project("jsonc");
     std::fs::write(
         dir.join("svetra.yaml"),
@@ -113,10 +113,18 @@ fn config_jsonc_gets_the_settings_to_set_by_hand() {
     std::fs::create_dir_all(dir.join("supabase")).unwrap();
     std::fs::write(dir.join("supabase/config.jsonc"), "{}").unwrap();
     let stdout = compile(&dir);
-    assert!(stdout.contains("supabase/config.jsonc"), "{stdout}");
     assert!(
-        stdout.contains("auth.minimum_password_length = 10"),
+        stdout.contains("updated the settings in supabase/config.jsonc"),
         "{stdout}"
     );
     assert!(!stdout.contains("Run `supabase init`"), "{stdout}");
+    let config = std::fs::read_to_string(dir.join("supabase/config.jsonc")).unwrap();
+    assert!(
+        config.contains("\"minimum_password_length\": 10"),
+        "{config}"
+    );
+    assert!(
+        dir.join("supabase/migrations/00000000000000_svetra.sql")
+            .exists()
+    );
 }
