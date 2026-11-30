@@ -27,7 +27,8 @@ cp "$root/tests/fixtures/webhooks.yaml" svetra.yaml
 mkdir -p supabase/holes supabase/migrations
 cp "$root/tests/fixtures/holes/webhooks/"*.sql supabase/holes/
 "$bin" compile svetra.yaml >/dev/null
-cp supabase/schemas/svetra.sql supabase/migrations/20260101000000_svetra.sql
+# compile writes the schema as supabase/migrations/00000000000000_svetra.sql, which db reset loads.
+test -f supabase/migrations/00000000000000_svetra.sql || { echo "compile didn't write the migration"; exit 1; }
 # The secrets, as `supabase secrets set` would hold them on a hosted project.
 printf 'PAYMENTS_WEBHOOK_SECRET=%s\nFORM_TOKEN=%s\n' "$hmac_secret" "$form_token" > supabase/functions/.env
 grep -q 'functions.payment_received' supabase/config.toml || { echo "compile didn't write verify_jwt for payment_received"; exit 1; }
