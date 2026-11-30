@@ -353,6 +353,84 @@ fn compile_sets_only_the_owned_sign_in_settings_in_config_toml() {
     ));
 }
 
+/// Supabase CLI 3.4 writes `config.jsonc`, and prefers it when `config.toml` is there too.
+#[test]
+fn compile_sets_the_owned_keys_in_config_jsonc_and_leaves_a_toml_beside_it_alone() {
+    let dir = temp_project("jsonc", include_str!("fixtures/clinic.yaml"));
+    let original = include_str!("fixtures/supabase-config.jsonc");
+    std::fs::create_dir_all(dir.join("supabase")).unwrap();
+    std::fs::write(dir.join("supabase/config.jsonc"), original).unwrap();
+    std::fs::write(
+        dir.join("supabase/config.toml"),
+        "[auth]\nenable_signup = true\n",
+    )
+    .unwrap();
+    let file = dir.join("svetra.yaml");
+    let out = svetra(&["compile", file.to_str().unwrap()]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(
+        stdout.contains("updated the settings in supabase/config.jsonc"),
+        "{stdout}"
+    );
+    let config = std::fs::read_to_string(dir.join("supabase/config.jsonc")).unwrap();
+    for line in [
+        "\"enable_signup\": false",
+        "\"minimum_password_length\": 12",
+        "\"password_requirements\": \"lower_upper_letters_digits\"",
+        "\"enable_confirmations\": true",
+        "\"secure_password_change\": true",
+        "\"client_id\": \"env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)\"",
+    ] {
+        assert!(config.contains(line), "missing: {line}");
+    }
+    // Every comment, and every key that is not owned, is still there.
+    for line in original
+        .lines()
+        .filter(|l| l.trim_start().starts_with("//"))
+    {
+        assert!(config.contains(line), "comment lost: {line}");
+    }
+    assert!(config.contains("\"project_id\""));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("supabase/config.toml")).unwrap(),
+        "[auth]\nenable_signup = true\n",
+        "the CLI ignores config.toml when config.jsonc exists, so it is not touched"
+    );
+
+    let out = svetra(&["compile", file.to_str().unwrap(), "--check"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    std::fs::write(
+        dir.join("supabase/config.jsonc"),
+        config.replace(
+            "\"minimum_password_length\": 12",
+            "\"minimum_password_length\": 6",
+        ),
+    )
+    .unwrap();
+    let out = svetra(&["compile", file.to_str().unwrap(), "--check"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains(
+        "out of date: supabase/config.jsonc (auth.minimum_password_length is 6, svetra.yaml says 12)"
+    ));
+}
+
+#[test]
+fn a_config_jsonc_that_is_not_json_is_refused_and_nothing_is_written() {
+    let dir = temp_project("jsonc-bad", include_str!("fixtures/clinic.yaml"));
+    std::fs::create_dir_all(dir.join("supabase")).unwrap();
+    std::fs::write(dir.join("supabase/config.jsonc"), "{ \"auth\": ").unwrap();
+    let out = svetra(&["compile", dir.join("svetra.yaml").to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot read supabase/config.jsonc"));
+    assert!(!dir.join("supabase/schemas/svetra.sql").exists());
+}
+
 #[test]
 fn without_config_toml_compile_says_to_run_supabase_init() {
     let dir = temp_project("noconfig", include_str!("fixtures/clinic.yaml"));

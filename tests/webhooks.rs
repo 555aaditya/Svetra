@@ -287,3 +287,36 @@ fn the_function_is_reached_by_the_sender_so_config_toml_says_no_token_is_needed(
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_webhook_sets_verify_jwt_in_config_jsonc_when_that_is_the_config() {
+    let d = std::env::temp_dir().join(format!("svetra-wh-jsonc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("supabase")).unwrap();
+    std::fs::write(
+        d.join("supabase/config.jsonc"),
+        "{\n  \"api\": { \"enabled\": true }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("svetra.yaml"),
+        include_str!("fixtures/webhooks.yaml"),
+    )
+    .unwrap();
+    let run = svetra::project::compile(&d.join("svetra.yaml"), false).expect("compiles");
+    assert!(run.config_updated);
+    assert_eq!(run.config_file, "supabase/config.jsonc");
+    let config = std::fs::read_to_string(d.join("supabase/config.jsonc")).unwrap();
+    assert!(
+        config.contains("\"payment_received\": {\n      \"verify_jwt\": false\n    }"),
+        "{config}"
+    );
+    assert!(config.contains("\"form_submitted\": {"), "{config}");
+    assert!(
+        config.starts_with("{\n  \"api\": { \"enabled\": true },\n  \"functions\""),
+        "{config}"
+    );
+    let again = svetra::project::compile(&d.join("svetra.yaml"), true).expect("checks");
+    assert!(again.stale.is_empty(), "{:?}", again.stale);
+    let _ = std::fs::remove_dir_all(&d);
+}
