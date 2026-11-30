@@ -5,8 +5,9 @@ Releases are cut from `main` by the maintainer.
 1. **Update the version:**
    1. In `Cargo.toml`, set the version.
    2. In `npm/package.json`, set the same version. `tests/npm.rs` fails if they differ.
-   3. In `CHANGELOG.md`, rename "unreleased" to the release date.
-   4. Merge them into `develop` through a PR.
+   3. In `server.json` (the MCP registry entry), set `version` and the package's `version` to the same. The same test checks it.
+   4. In `CHANGELOG.md`, rename "unreleased" to the release date.
+   5. Merge them into `develop` through a PR.
 2. **Publish `main`** by fast-forwarding it to `develop`: `git push origin develop:main`. Only the maintainer can push to `main`.
 3. **Tag the release:** `git tag -s v0.1.0 main && git push origin v0.1.0`.
 
@@ -34,3 +35,5 @@ npm publish --access public
 ```
 
 npm asks for a one-time code from the maintainer's authenticator app. Publishing isn't automated yet.
+
+**MCP registry:** after `npm publish` has finished, publish the same version's `server.json` with `mcp-publisher login github` and `mcp-publisher publish` (run from the repository root). The registry checks that the published npm package has an `mcpName` equal to the `name` in `server.json`, so a version published before `mcpName` existed can't be registered; use the next release.
