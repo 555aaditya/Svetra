@@ -44,6 +44,11 @@ jobs:
   supabase:
     # The same access tests and breakages on a real local Supabase (its database image, roles and
     # default privileges), where a stand-in can differ: this is how the anon hole bug was found.
+    # Run on the Supabase CLI that most people have (3.1) and on 3.4, which writes config.jsonc.
+    strategy:
+      fail-fast: false
+      matrix:
+        cli: ["3.1.0", "3.4.0"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -52,10 +57,16 @@ jobs:
           node-version: 22
       - run: cargo build
       - run: scripts/supabase-check.sh
+        env:
+          SUPABASE_CLI: npx -y supabase@${{ matrix.cli }}
 
   webhooks:
     # The generated Edge Functions, called over HTTP on a real local Supabase with its REST API and
     # Edge Runtime: signed and unsigned calls, a repeat delivery, and every wrong call's status.
+    strategy:
+      fail-fast: false
+      matrix:
+        cli: ["3.1.0", "3.4.0"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +75,8 @@ jobs:
           node-version: 22
       - run: cargo build
       - run: scripts/webhook-check.sh
+        env:
+          SUPABASE_CLI: npx -y supabase@${{ matrix.cli }}
 
   site:
     # The website builds (types, then Vite) with the real compiler output it imports.

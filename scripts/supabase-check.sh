@@ -10,14 +10,24 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 bin="$(cd "$root" && realpath "${SVETRA_BIN:-target/debug/svetra}")"
 fixtures="${FIXTURES:-finledger posts bookings clinic teams approvals jobs triggers validated retries webhooks}"
-supabase="${SUPABASE_CLI:-npx -y supabase@3.1.0}"
+supabase="${SUPABASE_CLI:-npx -y supabase@3.1.0}"  # CI also runs 3.4.0
 work="$(mktemp -d)"
 project="$work/project"
 db="supabase_db_svetra_check"
 
 mkdir -p "$project" && cd "$project"
 $supabase init --with-vscode-settings=false --with-intellij-settings=false >/dev/null
-sed -i.bak 's/^project_id = .*/project_id = "svetra_check"/' supabase/config.toml && rm supabase/config.toml.bak
+# Supabase CLI 3.4 and later write supabase/config.jsonc, older ones config.toml. Name the project,
+# and optionally move the ports (SUPABASE_PORT_OFFSET) so this can run beside another local stack.
+cfg="$(for f in supabase/config.jsonc supabase/config.toml; do [ -f "$f" ] && echo "$f" && break; done || true)"
+case "$cfg" in
+  *.jsonc) sed -i.bak 's/"project_id": *"[^"]*"/"project_id": "svetra_check"/' "$cfg" ;;
+  *)       sed -i.bak 's/^project_id = .*/project_id = "svetra_check"/' "$cfg" ;;
+esac
+rm "$cfg.bak"
+if [ -n "${SUPABASE_PORT_OFFSET:-}" ]; then
+  perl -pi -e 'if (/port/) { s/(\b543\d\d\b)/$1+$ENV{SUPABASE_PORT_OFFSET}/e }' "$cfg"
+fi
 mkdir -p supabase/migrations
 trap 'cd "$project" && $supabase stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 # Only the database: the tests talk to Postgres directly, so the API, auth server and the rest
