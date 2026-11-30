@@ -15,6 +15,10 @@ Thanks for your interest. Svetra is early, and the rules are simple.
 - One topic per PR. PRs are usually squash-merged, so the PR title becomes the commit subject. Write it the same way. PRs whose commits are already small and clean may be rebase-merged instead.
 - Only the maintainer (@555aaditya) reviews and merges PRs.
 
+## Not writing code?
+
+Trying Svetra on an app and saying where it confused you is a contribution. Start with [docs/try-it.md](docs/try-it.md) and file an "I tried it" report.
+
 ## Before you start
 
 Open an issue first for anything larger than a small fix, so we can agree on the approach before you write code.
