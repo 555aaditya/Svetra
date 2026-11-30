@@ -8,6 +8,24 @@ use std::path::Path;
 /// Supabase's own config file, where `compile` sets only the sign-in keys it owns.
 pub const CONFIG: &str = "supabase/config.toml";
 
+/// The migration `compile` writes so `supabase db reset` loads the schema on any Supabase CLI,
+/// whether or not its declarative-schema support works. Same SQL as `supabase/schemas/svetra.sql`.
+pub const BOOTSTRAP_MIGRATION: &str = "supabase/migrations/00000000000000_svetra.sql";
+
+/// Whether `compile` may write [`BOOTSTRAP_MIGRATION`]: only while it is the one migration in the
+/// project. Once any other migration exists, the schema has shipped through them, and a second
+/// copy of every table would make `supabase db reset` fail.
+fn bootstrap_allowed(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir.join("supabase/migrations")) else {
+        return true;
+    };
+    entries.filter_map(Result::ok).all(|e| {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        !name.ends_with(".sql") || BOOTSTRAP_MIGRATION.ends_with(name.as_ref())
+    })
+}
+
 /// What a `compile` run did, or with `check`, what it found out of date.
 #[derive(Debug, Default)]
 pub struct Compiled {
@@ -19,6 +37,9 @@ pub struct Compiled {
     pub config_updated: bool,
     /// The file has an `auth` section, but there's no `supabase/config.toml` to apply it to.
     pub no_config: bool,
+    /// `supabase/config.jsonc` (Supabase CLI 3.x) exists instead of `config.toml`. Svetra can't
+    /// edit that format yet, so these `table.key = value` lines are for the user to set.
+    pub manual_settings: Vec<String>,
     /// Warnings and info from validation.
     pub notes: Vec<Diagnostic>,
     /// With `check`: each out-of-date file, or `supabase/config.toml (<key> is …)`.
@@ -101,6 +122,18 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
     let (outputs, notes) =
         crate::compile::compile_with(&src, &name, &bodies).map_err(Failure::Invalid)?;
     out.notes = notes;
+    let mut outputs = outputs;
+    if bootstrap_allowed(dir)
+        && let Some(schema) = outputs
+            .iter()
+            .find(|o| o.path == "supabase/schemas/svetra.sql")
+    {
+        let contents = schema.contents.clone();
+        outputs.push(crate::compile::Output {
+            path: BOOTSTRAP_MIGRATION.into(),
+            contents,
+        });
+    }
     // Sign-in settings go into Supabase's own config.toml, which Svetra edits but doesn't own.
     let config_path = dir.join(CONFIG);
     let config = match (
@@ -114,6 +147,12 @@ pub fn compile(file: &Path, check: bool) -> Result<Compiled, Failure> {
         }
         (true, Err(_)) => {
             out.no_config = true;
+            if dir.join("supabase/config.jsonc").exists() {
+                out.manual_settings = crate::compile::config::settings(&doc, "")
+                    .iter()
+                    .map(|s| format!("{}.{} = {}", s.table, s.key, s.value))
+                    .collect();
+            }
             None
         }
     };
