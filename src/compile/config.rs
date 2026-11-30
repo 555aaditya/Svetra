@@ -1,8 +1,18 @@
-//! Sign-in settings in `supabase/config.toml` (docs/compiler.md, Sign-in settings). The file
-//! belongs to the Supabase CLI and to the user, so only the keys Svetra owns are set, one line
-//! at a time, and every other line and comment is kept as it was.
+//! Sign-in settings in `supabase/config.toml`, or in `supabase/config.jsonc` for Supabase CLI 3.4
+//! and later (docs/compiler.md, Sign-in settings). The file belongs to the Supabase CLI and to
+//! the user, so only the keys Svetra owns are set, one at a time, and every other line and
+//! comment is kept as it was.
 
+use crate::compile::jsonc;
 use crate::model::Document;
+
+/// Which config file format a project uses. Supabase CLI 3.4 writes `config.jsonc` and, when both
+/// files exist, ignores `config.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Toml,
+    Jsonc,
+}
 
 /// One owned key: `table` is the TOML table name, such as `auth.email`, and `value` is TOML.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,7 +38,12 @@ fn webhooks(doc: &Document) -> impl Iterator<Item = &crate::model::Hole> {
 /// sender has no Supabase token, so without `verify_jwt = false` the call is refused before the
 /// function runs; the function's own signature check takes the token's place.
 pub fn settings(doc: &Document, existing: &str) -> Vec<Setting> {
-    let mut out = auth_settings(doc, existing);
+    settings_in(Format::Toml, doc, existing)
+}
+
+/// [`settings`] for a file of the given format.
+pub fn settings_in(format: Format, doc: &Document, existing: &str) -> Vec<Setting> {
+    let mut out = auth_settings(format, doc, existing);
     for h in webhooks(doc) {
         out.push(Setting {
             table: format!("functions.{}", h.name),
@@ -39,7 +54,7 @@ pub fn settings(doc: &Document, existing: &str) -> Vec<Setting> {
     out
 }
 
-fn auth_settings(doc: &Document, existing: &str) -> Vec<Setting> {
+fn auth_settings(format: Format, doc: &Document, existing: &str) -> Vec<Setting> {
     let Some(a) = &doc.auth else {
         return Vec::new();
     };
@@ -86,11 +101,16 @@ fn auth_settings(doc: &Document, existing: &str) -> Vec<Setting> {
         set(&table, "client_id", format!("\"env({env}_CLIENT_ID)\""));
         set(&table, "secret", format!("\"env({env}_SECRET)\""));
     }
-    for t in tables(existing) {
-        if let Some(p) = t.strip_prefix("auth.external.")
-            && !providers.contains(&p)
-        {
-            set(&t, "enabled", "false".into());
+    let external: Vec<String> = match format {
+        Format::Toml => tables(existing)
+            .into_iter()
+            .filter_map(|t| t.strip_prefix("auth.external.").map(String::from))
+            .collect(),
+        Format::Jsonc => jsonc::keys(existing, &["auth", "external"]),
+    };
+    for p in external {
+        if !providers.contains(&p.as_str()) {
+            set(&format!("auth.external.{p}"), "enabled", "false".into());
         }
     }
     out
@@ -173,6 +193,41 @@ pub fn differences(existing: &str, settings: &[Setting]) -> Vec<String> {
         .collect()
 }
 
+/// `existing` with every setting applied, for a file of the given format. `None` when a JSONC
+/// file can't be read.
+pub fn apply_in(format: Format, existing: &str, settings: &[Setting]) -> Option<String> {
+    match format {
+        Format::Toml => Some(apply(existing, settings)),
+        Format::Jsonc => {
+            let mut out = existing.to_string();
+            for s in settings {
+                let path: Vec<&str> = s.table.split('.').collect();
+                out = jsonc::set(&out, &path, &s.key, &s.value)?;
+            }
+            Some(out)
+        }
+    }
+}
+
+/// [`differences`] for a file of the given format.
+pub fn differences_in(format: Format, existing: &str, settings: &[Setting]) -> Vec<String> {
+    match format {
+        Format::Toml => differences(existing, settings),
+        Format::Jsonc => settings
+            .iter()
+            .filter_map(|s| {
+                let name = format!("{}.{}", s.table, s.key);
+                let path: Vec<&str> = s.table.split('.').collect();
+                match jsonc::get(existing, &path, &s.key) {
+                    Some(v) if v == s.value => None,
+                    Some(v) => Some(format!("{name} is {v}, svetra.yaml says {}", s.value)),
+                    None => Some(format!("{name} is missing, svetra.yaml says {}", s.value)),
+                }
+            })
+            .collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +271,50 @@ mod tests {
     #[test]
     fn no_auth_section_means_no_settings() {
         assert!(settings(&doc(""), FILE).is_empty());
+    }
+
+    const JSONC: &str = r#"{
+  // Supabase
+  "auth": {
+    "enabled": true,
+    "minimum_password_length": 6,
+    "email": {
+      "enable_confirmations": false
+    },
+    "external": {
+      "apple": { "enabled": true, "client_id": "" }
+    }
+  }
+}
+"#;
+
+    #[test]
+    fn a_jsonc_file_gets_the_same_owned_keys_and_keeps_the_rest() {
+        let d = doc("auth:\n  sign_in: [email, google]\n");
+        let s = settings_in(Format::Jsonc, &d, JSONC);
+        let out = apply_in(Format::Jsonc, JSONC, &s).unwrap();
+        assert!(out.starts_with("{\n  // Supabase\n  \"auth\": {\n    \"enabled\": true,"));
+        assert!(out.contains("\"minimum_password_length\": 10"));
+        assert!(out.contains("\"enable_confirmations\": true"));
+        assert!(out.contains("\"secure_password_change\": true"));
+        // Apple is in the file but not in sign_in.
+        assert!(out.contains("\"apple\": { \"enabled\": false, \"client_id\": \"\" }"));
+        assert!(out.contains("\"google\": {\n"));
+        assert!(out.contains("\"client_id\": \"env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)\""));
+        assert!(differences_in(Format::Jsonc, &out, &s).is_empty());
+        assert_eq!(apply_in(Format::Jsonc, &out, &s).unwrap(), out);
+    }
+
+    #[test]
+    fn jsonc_differences_name_each_key() {
+        let d = doc("auth:\n  sign_in: [email]\n");
+        let s = settings_in(Format::Jsonc, &d, JSONC);
+        let diff = differences_in(Format::Jsonc, JSONC, &s);
+        assert!(
+            diff.contains(&"auth.minimum_password_length is 6, svetra.yaml says 10".to_string())
+        );
+        assert!(diff.contains(
+            &"auth.email.secure_password_change is missing, svetra.yaml says true".to_string()
+        ));
     }
 }
