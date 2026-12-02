@@ -209,3 +209,35 @@ fn a_policy_named_for_the_backend_gets_the_service_role_wording() {
     ));
     assert!(!k[0].message.contains("no `to service_role`"));
 }
+
+/// PostgreSQL rejects `alter view` on a materialized view, and it has no `security_invoker`, so
+/// the advice for one must be to revoke access.
+#[test]
+fn a_materialized_view_is_told_to_revoke_not_to_alter_view() {
+    let view = |materialized: bool| {
+        json!({ "tables": [], "policies": [], "functions": [], "views": [
+            { "schema": "public", "name": "mv", "materialized": materialized,
+              "security_invoker": false, "anon_select": true, "authenticated_select": true,
+              "definition": "select 1" }
+        ]})
+    };
+    let f = findings(&view(true));
+    assert_eq!(f.len(), 1);
+    assert!(
+        f[0].message.contains("materialized view"),
+        "{}",
+        f[0].message
+    );
+    assert!(
+        f[0].fix
+            .starts_with("revoke select on public.mv from public, anon, authenticated"),
+        "{}",
+        f[0].fix
+    );
+    assert!(!f[0].fix.contains("alter view"), "{}", f[0].fix);
+    assert!(
+        findings(&view(false))[0]
+            .fix
+            .starts_with("alter view public.mv")
+    );
+}
