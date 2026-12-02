@@ -72,6 +72,7 @@ from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in
 'policies', (select coalesce(json_agg(json_build_object('schema', schemaname, 'table', tablename, 'name', policyname, 'permissive', permissive, 'roles', roles, 'cmd', cmd, 'using', qual, 'check', with_check) order by schemaname, tablename, policyname), '[]') \
 from pg_policies where schemaname in ({list})), \
 'views', (select coalesce(json_agg(json_build_object('schema', n.nspname, 'name', c.relname, \
+'materialized', c.relkind = 'm', \
 'security_invoker', coalesce((select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker') in ('true', 'on', '1'), false), \
 'anon_select', {va}, 'authenticated_select', {vu}, 'definition', pg_get_viewdef(c.oid)) order by n.nspname, c.relname), '[]') \
 from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('v', 'm') and n.nspname in ({list})), \
@@ -279,15 +280,25 @@ pub fn findings(snapshot: &Value) -> Vec<Finding> {
             continue;
         }
         let users = s(&v, "definition").contains("auth.users");
+        // A materialized view stores rows read with its owner's rights, and has no
+        // `security_invoker` to set: the only fix is to take the API's access away.
+        let materialized = b(&v, "materialized");
         out.push(Finding {
             kind: "view_bypass",
             severity: if users { Severity::Critical } else { Severity::Warning },
-            message: if users {
+            message: if materialized {
+                let holds = if users { "auth.users, including people's emails and sign-in details" } else { "rows" };
+                format!("{object} is a materialized view the API can read. It holds a copy of {holds}, taken with its owner's rights, so row-level security on the tables it reads doesn't apply.")
+            } else if users {
                 format!("{object} exposes auth.users to the API, with its owner's rights: people's emails and sign-in details may be readable.")
             } else {
                 format!("{object} runs with its owner's rights, so it skips the row-level security of the tables it reads.")
             },
-            fix: format!("alter view {object} set (security_invoker = true); or revoke select on it from anon and authenticated."),
+            fix: if materialized {
+                format!("revoke select on {object} from public, anon, authenticated; a materialized view can't use security_invoker.")
+            } else {
+                format!("alter view {object} set (security_invoker = true); or revoke select on it from anon and authenticated.")
+            },
             object,
         });
     }
