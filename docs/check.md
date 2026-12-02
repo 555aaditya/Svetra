@@ -29,8 +29,10 @@ One query returns one JSON document, the **snapshot**:
 |---|---|---|
 | `tables` | ordinary and partitioned table in a checked schema | schema, name, `rls` (row-level security on), and for `anon` and `authenticated`: `select`, `insert`, `update`, `delete` privileges |
 | `policies` | policy on those tables (`pg_policies`) | schema, table, name, permissive, roles, command, `using`, `check` (deparsed expressions) |
-| `views` | view and materialized view in a checked schema | schema, name, `security_invoker`, `anon_select`, `authenticated_select`, the definition |
+| `views` | view and materialized view in a checked schema | schema, name, `materialized`, `security_invoker`, `anon_select`, `authenticated_select`, the definition |
 | `functions` | function in a checked schema | schema, name, arguments, `security_definer`, `search_path_set`, `anon_execute`, `authenticated_execute` |
+
+A **materialized view** gets its own `view_bypass` message and fix: it stores rows read with its owner's rights and has no `security_invoker` option (`alter view` and `alter materialized view` both fail on it), so the fix is to revoke `select`. A snapshot saved by an older version has no `materialized` field and gets the view wording; run `--print-query` again.
 
 A database without the `anon` or `authenticated` roles (plain PostgreSQL) reports every privilege of theirs as `false`.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`check` no longer gives impossible advice for a materialized view.** It said `alter view ... set (security_invoker = true)`, which PostgreSQL rejects (`"mv" is not a view`; materialized views have no such option). A materialized view now has its own `view_bypass` message and the fix `revoke select ... from public, anon, authenticated`. The snapshot query reports `materialized`.
+
 ## 0.8.6 (2026-12-01)
 
 The first run works on Supabase CLI 3.4, which `brew install` now gives you: `compile`, `supabase db reset`, `supabase test db` passes (it failed 389 of 390 checks before), `compile` edits `config.jsonc`, and Svetra can be listed in the MCP registry. If you have 3.4, upgrade to this one: with 0.8.5 the database has no tables after `db reset`, and the sign-in and webhook settings are silently not applied.
